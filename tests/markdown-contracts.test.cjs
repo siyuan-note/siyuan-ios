@@ -62,7 +62,7 @@ test("native scheme and message capabilities are restricted independently of wor
     assert.match(container, /try owner\.validateResource\(grant\)/);
     assert.match(container, /owner\.invalidateResource\(grant\)/);
     const workspace = read("siyuan-ios/ViewController.swift");
-    assert.match(workspace, /name: "openMarkdownEditor"/);
+    assert.match(workspace, /name: ScriptMessageName\.openMarkdownEditor\.rawValue/);
     assert.doesNotMatch(workspace, /name: "siyuanMarkdown"/);
 });
 

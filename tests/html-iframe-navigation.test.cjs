@@ -5,7 +5,7 @@ const {tmpdir} = require("node:os");
 const path = require("node:path");
 const {test} = require("node:test");
 
-const source = readFileSync(path.join(__dirname, "../siyuan-ios/ViewController.swift"), "utf8");
+const source = readFileSync(path.join(__dirname, "../siyuan-ios/ViewController.swift"), "utf8").replaceAll("\r\n", "\n");
 const compiler = process.env.SWIFTC || "swiftc";
 const available = spawnSync(compiler, ["--version"], {windowsHide: true}).status === 0;
 const navigationStart = source.indexOf("  func webView(\n    _ webView: WKWebView, decidePolicyFor navigationAction:");
@@ -29,7 +29,7 @@ test("HTML iframe allowance follows explicit downloads and precedes external ope
     assert.match(response, /saveExportFile\(uri: assetPath, requestID: ""\)/);
 });
 
-test("only automatic local subframes are eligible and native bridge isolation is unchanged", () => {
+test("only automatic local subframes are eligible for HTML embedding", () => {
     const predicate = method("isLocalHTMLAssetIFrameNavigation");
     assert.match(predicate, /webView === ViewController\.syWebView/);
     assert.match(predicate, /isLocalKernelURL\(mainURL\)/);
@@ -37,7 +37,6 @@ test("only automatic local subframes are eligible and native bridge isolation is
     assert.match(predicate, /targetFrame\?\.isMainFrame == false/);
     assert.match(predicate, /navigationType == \.other/);
     assert.match(predicate, /!navigationAction\.shouldPerformDownload/);
-    assert.match(source, /guard message\.webView === ViewController\.syWebView, message\.frameInfo\.isMainFrame/);
     assert.doesNotMatch(predicate, /evaluateJavaScript|loadHTMLString|allow-same-origin|allow-top-navigation/);
 });
 

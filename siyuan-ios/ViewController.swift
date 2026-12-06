@@ -29,6 +29,7 @@ import UniformTypeIdentifiers
 import WebKit
 
 private enum ScriptMessageName: String {
+  case openMarkdownEditor
   case startKernelFast
   case changeStatusBar
   case setClipboard
@@ -45,6 +46,12 @@ private enum ScriptMessageName: String {
   case finishKeyboardComposition
   case showTextMenu
   case pickPhotos
+}
+
+private enum WorkspaceBridgePage: Equatable {
+  case mobileEditor
+  case desktopEditor
+  case signIn
 }
 
 class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelegate,
@@ -176,7 +183,8 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
 
     // js 中调用 swift
     ViewController.syWebView.configuration.defaultWebpagePreferences.allowsContentJavaScript = true
-    ViewController.syWebView.configuration.userContentController.add(self, name: "openMarkdownEditor")
+    ViewController.syWebView.configuration.userContentController.add(
+      self, name: ScriptMessageName.openMarkdownEditor.rawValue)
     ViewController.syWebView.configuration.userContentController.add(
       self, name: ScriptMessageName.startKernelFast.rawValue)
     ViewController.syWebView.configuration.userContentController.add(
@@ -417,25 +425,63 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       alpha: 1.0)
   }
 
+  private func workspaceBridgePage(_ url: URL) -> WorkspaceBridgePage? {
+    guard isLocalKernelURL(url), url.user == nil, url.password == nil,
+      let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    else { return nil }
+    switch components.percentEncodedPath {
+    case "/stage/build/mobile", "/stage/build/mobile/", "/stage/build/mobile/index.html":
+      return .mobileEditor
+    case "/stage/build/desktop", "/stage/build/desktop/", "/stage/build/desktop/index.html":
+      return .desktopEditor
+    case "/check-auth":
+      return .signIn
+    default:
+      return nil
+    }
+  }
+
+  private func authorizedWorkspaceBridgePage(
+    _ message: WKScriptMessage, name: ScriptMessageName
+  ) -> WorkspaceBridgePage? {
+    // 使用 WebKit 提供的调用帧信息，同时确认当前顶层页面仍属于同一可信入口。
+    let frame = message.frameInfo
+    let origin = frame.securityOrigin
+    guard message.webView === ViewController.syWebView, frame.isMainFrame,
+      let frameURL = frame.request.url, let page = workspaceBridgePage(frameURL),
+      let currentURL = ViewController.syWebView.url, workspaceBridgePage(currentURL) == page,
+      origin.protocol == frameURL.scheme, origin.host == frameURL.host, origin.port == frameURL.port
+    else { return nil }
+
+    if page == .signIn {
+      switch name {
+      case .changeStatusBar, .openAuthURL, .exit:
+        break
+      default:
+        return nil
+      }
+    }
+    if name == .openMarkdownEditor && page != .mobileEditor {
+      return nil
+    }
+    return page
+  }
+
   func userContentController(
     _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
     replyHandler: @escaping (Any?, String?) -> Void
   ) {
-    guard message.webView === ViewController.syWebView, message.frameInfo.isMainFrame else {
+    guard let name = ScriptMessageName(rawValue: message.name),
+      authorizedWorkspaceBridgePage(message, name: name) != nil
+    else {
       replyHandler(nil, "Unsupported native bridge source")
       return
     }
-    if message.name == ScriptMessageName.finishKeyboardComposition.rawValue {
+    switch name {
+    case .finishKeyboardComposition:
       finishKeyboardComposition(message, replyHandler: replyHandler)
-    } else if message.name == ScriptMessageName.showTextMenu.rawValue {
-      guard let expectedText = message.body as? String,
-        let url = ViewController.syWebView.url,
-        ["127.0.0.1", "localhost", "::1"].contains(url.host ?? ""),
-        message.frameInfo.securityOrigin.host == url.host,
-        message.frameInfo.securityOrigin.protocol == url.scheme,
-        message.frameInfo.securityOrigin.port == (url.port ?? 80),
-        url.path.hasPrefix("/stage/build/")
-      else {
+    case .showTextMenu:
+      guard let expectedText = message.body as? String else {
         replyHandler(false, nil)
         return
       }
@@ -450,19 +496,9 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       } else {
         showNativeTextMenu(expectedText: expectedText, replyHandler: replyHandler)
       }
-    } else if message.name == ScriptMessageName.pickPhotos.rawValue {
-      guard let url = ViewController.syWebView.url,
-        ["127.0.0.1", "localhost", "::1"].contains(url.host ?? ""),
-        message.frameInfo.securityOrigin.host == url.host,
-        message.frameInfo.securityOrigin.protocol == url.scheme,
-        message.frameInfo.securityOrigin.port == (url.port ?? 80),
-        url.path.hasPrefix("/stage/build/")
-      else {
-        replyHandler(nil, "Unsupported photo picker source")
-        return
-      }
+    case .pickPhotos:
       pickPhotos(replyHandler: replyHandler)
-    } else {
+    default:
       replyHandler(nil, "Unknown native bridge message")
     }
   }
@@ -565,16 +601,12 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
   func userContentController(
     _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
   ) {
-    if message.name == "openMarkdownEditor" {
-      guard message.webView === ViewController.syWebView, message.frameInfo.isMainFrame,
-        let url = ViewController.syWebView.url, ["127.0.0.1", "localhost", "::1"].contains(url.host ?? ""),
-        message.frameInfo.securityOrigin.host == url.host, message.frameInfo.securityOrigin.protocol == url.scheme,
-        message.frameInfo.securityOrigin.port == (url.port ?? 80),
-        url.path == "/stage/build/mobile" || url.path.hasPrefix("/stage/build/mobile/") else { return }
+    guard let name = ScriptMessageName(rawValue: message.name),
+      let page = authorizedWorkspaceBridgePage(message, name: name)
+    else { return }
+    switch name {
+    case .openMarkdownEditor:
       MarkdownLauncher.present(from: self)
-      return
-    }
-    switch ScriptMessageName(rawValue: message.name) {
     case .startKernelFast:
       recoverKernelIfNeeded()
     case .changeStatusBar:
@@ -610,11 +642,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
     case .purchase:
       guard let body = message.body as? String else { return }
       if body.hasPrefix("{") {
-        let origin = message.frameInfo.securityOrigin
-        guard message.webView === ViewController.syWebView, message.frameInfo.isMainFrame,
-          let url = message.webView?.url, isLocalKernelURL(url),
-          url.path == "/stage/build/mobile" || url.path.hasPrefix("/stage/build/mobile/"),
-          origin.protocol == "http", origin.host == "127.0.0.1", origin.port == 6806,
+        guard page == .mobileEditor,
           let payload = try? JSONDecoder().decode([String: String].self, from: Data(body.utf8))
         else { return }
         if payload["type"] == "aiRestore" {
@@ -693,7 +721,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       oidcAuthSession?.presentationContextProvider = self
       oidcAuthSession?.prefersEphemeralWebBrowserSession = false
       oidcAuthSession?.start()
-    default:
+    case .finishKeyboardComposition, .showTextMenu, .pickPhotos:
       return
     }
   }
