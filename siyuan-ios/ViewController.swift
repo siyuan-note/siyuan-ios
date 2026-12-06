@@ -608,10 +608,45 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       }
       saveExportFile(uri: uri, requestID: requestID)
     case .purchase:
-      let argument = (message.body as! String).split(separator: " ")
+      guard let body = message.body as? String else { return }
+      if body.hasPrefix("{") {
+        let origin = message.frameInfo.securityOrigin
+        guard message.webView === ViewController.syWebView, message.frameInfo.isMainFrame,
+          let url = message.webView?.url, isLocalKernelURL(url),
+          url.path == "/stage/build/mobile" || url.path.hasPrefix("/stage/build/mobile/"),
+          origin.protocol == "http", origin.host == "127.0.0.1", origin.port == 6806,
+          let payload = try? JSONDecoder().decode([String: String].self, from: Data(body.utf8))
+        else { return }
+        if payload["type"] == "aiRestore" {
+          Task { await IAPManager.shared.restoreAITransactions() }
+          return
+        }
+        guard let productID = payload["productId"], !productID.isEmpty, productID.utf8.count <= 100 else { return }
+        switch payload["type"] {
+        case "aiProduct":
+          Task { await IAPManager.shared.loadAIProduct(productID) }
+        case "aiPurchase", "aiCancelUnlaunched", "aiCheckRecharge":
+          guard let orderID = payload["orderId"], orderID.range(of: "^[0-9a-f]{19}$", options: .regularExpression) != nil,
+            let rawToken = payload["appAccountToken"], let token = UUID(uuidString: rawToken)
+          else { return }
+          if payload["type"] == "aiCancelUnlaunched" {
+            Task { await IAPManager.shared.cancelUnlaunchedAIOrder(productID, orderID: orderID, token: token) }
+          } else if payload["type"] == "aiCheckRecharge" {
+            Task { await IAPManager.shared.refreshAIOrder(productID, orderID: orderID, token: token) }
+          } else {
+            let fresh = payload["fresh"] == "1"
+            Task { await IAPManager.shared.purchaseAI(productID, orderID: orderID, token: token, fresh: fresh) }
+          }
+        default:
+          break
+        }
+        return
+      }
+      let argument = body.split(separator: " ")
+      guard argument.count == 2, let token = UUID(uuidString: String(argument[1])) else { return }
       for pItem in IAPManager.shared.products {
         if pItem.id == argument[0] {
-          IAPManager.shared.purchaseProduct(pItem, uuid: UUID(uuidString: String(argument[1]))!)
+          IAPManager.shared.purchaseProduct(pItem, uuid: token)
           break
         }
       }
@@ -1454,6 +1489,9 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
 
   @objc func willEnterForeground(_ notification: NSNotification!) {
     refreshAIStorefront()
+    if mainPageReady {
+      Task { await IAPManager.shared.restoreAITransactions() }
+    }
     if kernelBootCompleted && !mainPageReady && startupFailureView == nil {
       scheduleMainPageWatchdog()
     }
@@ -1561,6 +1599,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       view.setNeedsLayout()
       cancelWebViewRecovery()
       if isReadyMainPage(webView.url) {
+        Task { await IAPManager.shared.restoreAITransactions() }
         bootProgressMonitorActive = false
         bootProgressTask?.cancel()
         bootProgressTask = nil
