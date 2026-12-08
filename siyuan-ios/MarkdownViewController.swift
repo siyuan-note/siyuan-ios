@@ -778,12 +778,14 @@ final class MarkdownSchemeHandler: NSObject, WKURLSchemeHandler {
             return snapshot.data
           }
           DispatchQueue.main.sync {
-            guard self.active.remove(id) != nil, let url = urlSchemeTask.request.url else { return }
+            guard self.active.remove(id) != nil, let url = urlSchemeTask.request.url, let host = url.host else { return }
             switch result {
             case .success(let bytes):
               do { if let grant = resource.grant { try owner.validateResource(grant) } }
               catch { urlSchemeTask.didFailWithError(error); return }
-              let policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http: https:; font-src 'self' data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+              let policy = url.path == "/graphviz-worker.js"
+                ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'none'"
+                : "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http: https:; font-src 'self' data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" + "; worker-src \(MarkdownCore.scheme)://\(host)/graphviz-worker.js"
               let response = HTTPURLResponse(url:url, statusCode:200, httpVersion:"HTTP/1.1", headerFields:["Content-Type":resource.type, "Content-Security-Policy":policy, "X-Content-Type-Options":"nosniff", "Cache-Control":"no-store"])!
               urlSchemeTask.didReceive(response)
               if url.path == "/index.html", let html = String(data: bytes, encoding: .utf8) {
