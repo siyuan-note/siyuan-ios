@@ -892,7 +892,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
 
   private func applyAIStorefront(_ storefront: Storefront?) {
     let code = storefront?.countryCode ?? ""
-    let policy = code.count != 3 ? "unavailable" : (code == "CHN" ? "deepseek" : "full")
+    let policy = code.count == 3 && code != "CHN" ? "full" : "unavailable"
     if Iosk.MobileSetAIModelPolicy(policy), mainPageNavigationStarted {
       ViewController.syWebView.reload()
     }
