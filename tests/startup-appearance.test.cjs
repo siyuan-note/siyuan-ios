@@ -12,8 +12,10 @@ const available = spawnSync(compiler, ["--version"], {windowsHide: true}).status
 test("startup stays dark in either system appearance and hands off to the selected theme", {
     skip: available ? false : "Swift compiler unavailable; run on the iOS build host",
 }, () => {
-    const viewDidLoad = source.slice(source.indexOf("override func viewDidLoad()"));
-    const startup = viewDidLoad.slice(viewDidLoad.indexOf("    // "), viewDidLoad.indexOf("    initKernel()"));
+    const viewDidLoad = source.match(/  override func viewDidLoad\(\) \{[^]*?\n  }/);
+    assert.ok(viewDidLoad, "Missing viewDidLoad");
+    const startup = viewDidLoad[0].match(/^    let startupColor = [^]*?^    applyStatusBarAppearance\([^\n]*\)$/m);
+    assert.ok(startup, "Missing startup appearance setup");
     const method = name => {
         const match = source.match(new RegExp(`  private func ${name}\\([^]*?\\n  }`));
         assert.ok(match, name);
@@ -45,7 +47,7 @@ class ViewController {
   var bootWebView: WebView?
   var pendingStatusBarAppearance: (color: UIColor, isDark: Bool)?
   func setNeedsStatusBarAppearanceUpdate() {}
-  func start() { ${startup} }
+  func start() { ${startup[0]} }
   ${method("applyStatusBarAppearance")}
   ${method("removeBootWebView")}
 }
