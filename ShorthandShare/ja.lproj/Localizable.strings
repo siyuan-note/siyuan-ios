@@ -1,0 +1,8 @@
+"shorthand_placeholder" = "テキストを入力して送信してください。内容は「設定 - ドキュメント - クイックメモのデフォルト保存場所」に保存されます";
+"shorthand_label" = "クイックメモ";
+"shorthand_storage_error" = "クイックメモを保存できませんでした。もう一度お試しください。";
+"Submit" = "送信";
+"Saved" = "✓";
+"SavedAccessibility" = "保存しました";
+"Cancel" = "キャンセル";
+"OK" = "OK";
