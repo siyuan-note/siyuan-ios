@@ -1,0 +1,8 @@
+"shorthand_placeholder" = "請輸入文字，提交後內容會儲存到「設定 - 文件 - 新增閃念速記的預設存放路徑」";
+"shorthand_label" = "閃念速記";
+"shorthand_storage_error" = "無法儲存閃念速記，請重試。";
+"Submit" = "提交";
+"Saved" = "✓";
+"SavedAccessibility" = "已儲存";
+"Cancel" = "取消";
+"OK" = "確定";

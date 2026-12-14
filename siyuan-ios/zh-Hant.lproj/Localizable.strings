@@ -1,0 +1,17 @@
+"shorthand_placeholder" = "請輸入文字，提交後內容會儲存到「設定 - 文件 - 新增閃念速記的預設存放路徑」";
+"shorthand_label" = "閃念速記";
+"shorthand_storage_error" = "無法儲存閃念速記，請重試。";
+"Submit" = "提交";
+"Saved" = "✓";
+"SavedAccessibility" = "已儲存";
+"Cancel" = "取消";
+"OK" = "確定";
+"shorthand_intent_description" = "開啟思源筆記閃念速記，記下一則速記";
+"shorthand_intent_content_param" = "內容";
+"startupFailed" = "思源啟動失敗";
+"startupStage" = "失敗階段：${stage}";
+"startupStagePage" = "載入頁面";
+"startupReload" = "重新載入";
+"startupCopy" = "複製錯誤資訊";
+"startupCopied" = "已複製";
+"startupTimeout" = "啟動逾時";
