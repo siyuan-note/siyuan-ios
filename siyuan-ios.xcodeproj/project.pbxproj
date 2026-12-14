@@ -88,6 +88,8 @@
 		A1B2C3D4E5F6111100010003 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		A1B2C3D4E5F6111100010005 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A1B2C3D4E5F6111100010006 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		A1B2C3D4E5F6111100010007 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		A1B2C3D4E5F6111100010008 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		A1B2C3D5E5F6222200020002 /* AppearanceResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceResolver.swift; sourceTree = "<group>"; };
 		A1B2C3D5E5F6222200020102 /* ShorthandLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShorthandLauncher.swift; sourceTree = "<group>"; };
 		A1B2C3D5E5F6222200020202 /* ShorthandAppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShorthandAppShortcuts.swift; sourceTree = "<group>"; };
@@ -277,6 +279,7 @@
 				Base,
 				"zh-Hans",
 				ja,
+				"zh-Hant",
 			);
 			mainGroup = 268CE595275A68B400DFCFF8;
 			packageReferences = (
@@ -402,6 +405,7 @@
 				2646A9362C3D297B0014E1AC /* en */,
 				2646A93A2C3D29D00014E1AC /* zh-Hans */,
 				A1B2C3D4E5F6111100010005 /* ja */,
+				A1B2C3D4E5F6111100010007 /* zh-Hant */,
 			);
 			name = InfoPlist.strings;
 			sourceTree = "<group>";
@@ -430,6 +434,7 @@
 				A1B2C3D4E5F6111100010002 /* en */,
 				A1B2C3D4E5F6111100010003 /* zh-Hans */,
 				A1B2C3D4E5F6111100010006 /* ja */,
+				A1B2C3D4E5F6111100010008 /* zh-Hant */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";
