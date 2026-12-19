@@ -282,9 +282,16 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       if retry || choices?.isEmpty != true {
         let picker = UIHostingController(rootView: WorkspacePicker(choices: choices ?? [], reload: { [weak self] in
           self?.reloadWorkspaces(url)
-        }) { [weak self] name in
+        }) { [weak self] target in
           guard let self = self, self.workspacePicker != nil else { return }
-          if Iosk.MobileChooseWorkspace("ios", base, name) {
+          let selected: Bool
+          switch target {
+          case .registered(let name):
+            selected = Iosk.MobileChooseWorkspace("ios", base, name)
+          case .defaultWorkspace:
+            selected = Iosk.MobileChooseDefaultWorkspace("ios", base)
+          }
+          if selected {
             self.removeWorkspacePicker()
             self.beginWorkspaceBoot(url)
           } else {
@@ -2433,9 +2440,14 @@ private struct WorkspaceChoice: Decodable {
 }
 
 private struct WorkspacePicker: View {
+  enum Target {
+    case registered(String)
+    case defaultWorkspace
+  }
+
   let choices: [WorkspaceChoice]
   let reload: () -> Void
-  let choose: (String) -> Void
+  let choose: (Target) -> Void
 
   var body: some View {
     ScrollView {
@@ -2447,6 +2459,8 @@ private struct WorkspacePicker: View {
         VStack(spacing: 0) {
           if choices.isEmpty {
             Text("workspaceChoiceError").padding()
+            Button("workspaceDefault") { choose(.defaultWorkspace) }
+              .frame(minHeight: 48)
             Button("startupReload", action: reload)
               .frame(minHeight: 48)
           }
@@ -2455,7 +2469,7 @@ private struct WorkspacePicker: View {
               Divider().padding(.leading, 56)
             }
             Button {
-              choose(choice.name)
+              choose(.registered(choice.name))
             } label: {
               HStack(spacing: 12) {
                 Image(systemName: "folder").frame(width: 24).foregroundColor(.blue)

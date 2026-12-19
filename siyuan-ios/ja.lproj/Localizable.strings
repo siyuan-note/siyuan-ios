@@ -19,3 +19,4 @@
 "workspaceChoice" = "ワークスペースを選択";
 "workspaceRecent" = "前回使用";
 "workspaceChoiceError" = "ワークスペースを開けません";
+"workspaceDefault" = "デフォルトのワークスペースを使用";

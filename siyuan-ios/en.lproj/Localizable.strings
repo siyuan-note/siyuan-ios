@@ -19,3 +19,4 @@
 "workspaceChoice" = "Choose a workspace";
 "workspaceRecent" = "Last used";
 "workspaceChoiceError" = "Unable to open this workspace";
+"workspaceDefault" = "Use default workspace";

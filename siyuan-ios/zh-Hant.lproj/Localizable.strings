@@ -18,3 +18,4 @@
 "workspaceChoice" = "選擇工作空間";
 "workspaceRecent" = "上次使用";
 "workspaceChoiceError" = "無法開啟此工作空間";
+"workspaceDefault" = "使用預設工作空間";

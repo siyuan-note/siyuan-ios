@@ -57,10 +57,12 @@ test("cold launch waits for a workspace before starting the kernel and startup d
     const startup = source.slice(source.indexOf("override func viewDidLoad"), source.indexOf("override func viewDidLayoutSubviews"));
     assert.ok(startup.includes("prepareWorkspace(url)"));
     assert.ok(startup.indexOf("MobileWorkspaceChoices") < startup.indexOf("initKernel()"));
-    assert.match(startup, /if Iosk\.MobileChooseWorkspace[\s\S]+?self\.beginWorkspaceBoot\(url\)/);
+    assert.match(startup, /case \.registered\(let name\):\s+selected = Iosk\.MobileChooseWorkspace\("ios", base, name\)/);
+    assert.match(startup, /case \.defaultWorkspace:\s+selected = Iosk\.MobileChooseDefaultWorkspace\("ios", base\)/);
+    assert.match(startup, /if selected \{\s+self\.removeWorkspacePicker\(\)\s+self\.beginWorkspaceBoot\(url\)\s+\} else \{[\s\S]*?self\?\.reloadWorkspaces\(url\)/);
     assert.match(startup, /if retry \|\| choices\?\.isEmpty != true \{/);
     assert.match(startup, /private func reloadWorkspaces[\s\S]*?prepareWorkspace\(url, retry: true\)/);
-    assert.match(source, /if choices\.isEmpty \{[\s\S]*?Button\("startupReload", action: reload\)/);
+    assert.match(source, /if choices\.isEmpty \{[\s\S]*?Button\("workspaceDefault"\) \{ choose\(\.defaultWorkspace\) \}[\s\S]*?Button\("startupReload", action: reload\)/);
     const begin = startup.slice(startup.indexOf("private func beginWorkspaceBoot"));
     assert.match(begin, /startupStartedAt = Date\(\)[\s\S]+?!Iosk\.MobileIsHttpServing\(\)[\s\S]+?initKernel\(\)[\s\S]+?loadBootPage\(url\)[\s\S]+?startBootProgressMonitor\(\)/);
 });
@@ -93,5 +95,5 @@ test("links wait for the workspace editor on both cold launch and activation", (
 
 test("the picker uses the complete workspace name and the kernel's recent marker", () => {
     assert.match(source, /decode\(\[WorkspaceChoice\]\.self/);
-    assert.match(source, /ForEach\(choices, id: \\\.name\)[\s\S]*choose\(choice\.name\)[\s\S]*if choice\.recent/);
+    assert.match(source, /ForEach\(choices, id: \\\.name\)[\s\S]*choose\(\.registered\(choice\.name\)\)[\s\S]*if choice\.recent/);
 });
