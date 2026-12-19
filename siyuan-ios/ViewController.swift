@@ -112,6 +112,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
   private var oidcAuthSession: ASWebAuthenticationSession?
   private static var pendingWorkspaceURLs: [String] = []
   private static var deliveringWorkspaceURL = false
+  private static var workspaceURLFlushRequested = false
   private static var pendingOIDCCallback: String?
   private static var oidcCallbackDelivering = false
   private var bootProgressTask: URLSessionDataTask?
@@ -272,13 +273,16 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
 
   private var workspacePicker: UIHostingController<WorkspacePicker>?
 
-  private func prepareWorkspace(_ url: URL) {
+  private func prepareWorkspace(_ url: URL, retry: Bool = false) {
     let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
     if !Iosk.MobileIsHttpServing() {
       let json: String? = Iosk.MobileWorkspaceChoices("ios", base)
-      if let data = json?.data(using: .utf8),
-        let choices = try? JSONDecoder().decode([WorkspaceChoice].self, from: data), !choices.isEmpty {
-        let picker = UIHostingController(rootView: WorkspacePicker(choices: choices) { [weak self] name in
+      let choices = json?.data(using: .utf8).flatMap { try? JSONDecoder().decode([WorkspaceChoice].self, from: $0) }
+      // 只有首次探测明确返回空列表时才能直接启动。选择失败后保留重新加载入口。
+      if retry || choices?.isEmpty != true {
+        let picker = UIHostingController(rootView: WorkspacePicker(choices: choices ?? [], reload: { [weak self] in
+          self?.reloadWorkspaces(url)
+        }) { [weak self] name in
           guard let self = self, self.workspacePicker != nil else { return }
           if Iosk.MobileChooseWorkspace("ios", base, name) {
             self.removeWorkspacePicker()
@@ -289,8 +293,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
               message: nil, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: NSLocalizedString("startupReload", comment: "重新加载"),
               style: .default) { [weak self] _ in
-              self?.removeWorkspacePicker()
-              self?.prepareWorkspace(url)
+              self?.reloadWorkspaces(url)
             })
             self.present(alert, animated: true)
           }
@@ -306,6 +309,11 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       }
     }
     beginWorkspaceBoot(url)
+  }
+
+  private func reloadWorkspaces(_ url: URL) {
+    removeWorkspacePicker()
+    prepareWorkspace(url, retry: true)
   }
 
   private func removeWorkspacePicker() {
@@ -1815,14 +1823,20 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
   }
 
   // 认证页也会上报就绪，只有编辑器可以接收链接。逐条投递，页面重载时保留尚未接收的链接。
-  private static func flushWorkspaceURLs() {
-    guard !deliveringWorkspaceURL, let next = pendingWorkspaceURLs.first,
+  private static func flushWorkspaceURLs(retry: Int = 0) {
+    // 新页面可能先就绪，旧页面的回调随后才报告失败。记住这次通知，避免队首链接一直等待。
+    if deliveringWorkspaceURL {
+      workspaceURLFlushRequested = true
+      return
+    }
+    guard let next = pendingWorkspaceURLs.first,
       let controller = syWebView.navigationDelegate as? ViewController, controller.mainPageReady,
       let url = syWebView.url, let page = controller.workspaceBridgePage(url), page != .signIn,
       let encoded = try? JSONEncoder().encode(next),
       let argument = String(data: encoded, encoding: .utf8)
     else { return }
     deliveringWorkspaceURL = true
+    workspaceURLFlushRequested = false
     let script = """
       (() => {
         if (!window.siyuan?.isReady || typeof window.openFileByURL !== 'function') return false;
@@ -1835,6 +1849,14 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
       if error == nil && result as? Bool == true {
         pendingWorkspaceURLs.removeFirst()
         flushWorkspaceURLs()
+      } else if workspaceURLFlushRequested {
+        flushWorkspaceURLs()
+      } else if retry < 3 {
+        // 编辑器刚就绪时桥接函数可能尚未挂载。重试仍须通过当前页面检查，未接收的链接留待下次就绪。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+          guard !deliveringWorkspaceURL, pendingWorkspaceURLs.first == next else { return }
+          flushWorkspaceURLs(retry: retry + 1)
+        }
       }
     }
   }
@@ -2412,6 +2434,7 @@ private struct WorkspaceChoice: Decodable {
 
 private struct WorkspacePicker: View {
   let choices: [WorkspaceChoice]
+  let reload: () -> Void
   let choose: (String) -> Void
 
   var body: some View {
@@ -2422,6 +2445,11 @@ private struct WorkspacePicker: View {
           .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
           .accessibilityLabel(Text("workspaceChoice"))
         VStack(spacing: 0) {
+          if choices.isEmpty {
+            Text("workspaceChoiceError").padding()
+            Button("startupReload", action: reload)
+              .frame(minHeight: 48)
+          }
           ForEach(choices, id: \.name) { choice in
             if choice.name != choices.first?.name {
               Divider().padding(.leading, 56)

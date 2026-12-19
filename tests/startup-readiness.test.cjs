@@ -58,6 +58,9 @@ test("cold launch waits for a workspace before starting the kernel and startup d
     assert.ok(startup.includes("prepareWorkspace(url)"));
     assert.ok(startup.indexOf("MobileWorkspaceChoices") < startup.indexOf("initKernel()"));
     assert.match(startup, /if Iosk\.MobileChooseWorkspace[\s\S]+?self\.beginWorkspaceBoot\(url\)/);
+    assert.match(startup, /if retry \|\| choices\?\.isEmpty != true \{/);
+    assert.match(startup, /private func reloadWorkspaces[\s\S]*?prepareWorkspace\(url, retry: true\)/);
+    assert.match(source, /if choices\.isEmpty \{[\s\S]*?Button\("startupReload", action: reload\)/);
     const begin = startup.slice(startup.indexOf("private func beginWorkspaceBoot"));
     assert.match(begin, /startupStartedAt = Date\(\)[\s\S]+?!Iosk\.MobileIsHttpServing\(\)[\s\S]+?initKernel\(\)[\s\S]+?loadBootPage\(url\)[\s\S]+?startBootProgressMonitor\(\)/);
 });
@@ -70,9 +73,11 @@ test("links wait for the workspace editor on both cold launch and activation", (
     assert.doesNotMatch(routing, /asyncAfter|openFileByURL/);
     const delivery = source.slice(source.indexOf("static func handleWorkspaceURL"), source.indexOf("static func handleOIDCCallback"));
     assert.match(delivery, /pendingWorkspaceURLs\.append\(url\.absoluteString\)\s+flushWorkspaceURLs\(\)/);
-    assert.match(delivery, /!deliveringWorkspaceURL[\s\S]*controller\.mainPageReady[\s\S]*workspaceBridgePage\(url\), page != \.signIn/);
+    assert.match(delivery, /if deliveringWorkspaceURL \{\s*workspaceURLFlushRequested = true[\s\S]*controller\.mainPageReady[\s\S]*workspaceBridgePage\(url\), page != \.signIn/);
     assert.match(monitor, /self\.mainPageReady = result\["ready"\][\s\S]*?ViewController\.flushWorkspaceURLs\(\)/);
     assert.match(delivery, /if error == nil && result as\? Bool == true \{\s+pendingWorkspaceURLs\.removeFirst\(\)\s+flushWorkspaceURLs\(\)/);
+    assert.match(delivery, /else if workspaceURLFlushRequested \{\s*flushWorkspaceURLs\(\)/);
+    assert.match(delivery, /else if retry < 3[\s\S]*?pendingWorkspaceURLs\.first == next[\s\S]*?flushWorkspaceURLs\(retry: retry \+ 1\)/);
     const url = "siyuan://blocks/20261219160103-abcdefg?focus=1&x=%22";
     const dispatch = delivery.match(/let script = """([\s\S]*?)"""/)[1].replace("\\(argument)", JSON.stringify(url));
     const opened = [];

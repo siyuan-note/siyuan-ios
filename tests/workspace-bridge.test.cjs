@@ -93,6 +93,7 @@ final class ViewController {
   var mainPageReady = false
   private static var pendingWorkspaceURLs: [String] = []
   private static var deliveringWorkspaceURL = false
+  private static var workspaceURLFlushRequested = false
   static func notifyReady() { flushWorkspaceURLs() }
   ${extract("static func", "handleWorkspaceURL")}
   ${extract("private static func", "flushWorkspaceURLs")}
@@ -180,14 +181,32 @@ workspace.url = URL(string: mobile)
 ViewController.notifyReady()
 ViewController.notifyReady()
 precondition(workspace.scripts.count == 1 && workspace.scripts[0].contains("abcdefg"))
+// 新编辑器的就绪回调已到达，旧页面此时才报告投递失败。无需再发送就绪通知。
 workspace.callbacks.removeFirst()(false, nil)
-ViewController.notifyReady()
 precondition(workspace.scripts.count == 2 && workspace.scripts[1].contains("abcdefg"))
 workspace.callbacks.removeFirst()(true, nil)
 precondition(workspace.scripts.count == 3 && workspace.scripts[2].contains("hijklmn"))
 workspace.callbacks.removeFirst()(true, nil)
 ViewController.notifyReady()
 precondition(workspace.callbacks.isEmpty && workspace.scripts.count == 3)
+
+// 旧页面先失败时，等待新编辑器就绪。延迟重试不能重复投递已经接收的链接。
+ViewController.handleWorkspaceURL(URL(string: "siyuan://blocks/20261219160105-xyzabcd")!)
+controller.mainPageReady = false
+workspace.callbacks.removeFirst()(false, nil)
+precondition(workspace.scripts.count == 4)
+controller.mainPageReady = true
+ViewController.notifyReady()
+precondition(workspace.scripts.count == 5)
+workspace.callbacks.removeFirst()(true, nil)
+RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+precondition(workspace.scripts.count == 5 && workspace.callbacks.isEmpty)
+
+ViewController.handleWorkspaceURL(URL(string: "siyuan://blocks/20261219160106-retryme")!)
+workspace.callbacks.removeFirst()(false, nil)
+RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+precondition(workspace.scripts.count == 7 && workspace.scripts[6].contains("retryme"))
+workspace.callbacks.removeFirst()(true, nil)
 `;
     const root = realpathSync(tmpdir());
     const prefix = "siyuan-ios-workspace-bridge-";
