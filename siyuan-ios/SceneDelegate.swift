@@ -47,19 +47,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       })
 
     guard isShorthand else {
-      // Normal launch: system loaded Main.storyboard, ViewController.viewDidLoad will start kernel
+      // 启动时可能还在等待选择工作空间，链接由主界面就绪后处理。
       for context in connectionOptions.urlContexts {
         if isOIDCCallback(context.url) {
           ViewController.handleOIDCCallback(context.url)
         } else if !(context.url.scheme == "siyuan" && context.url.host == "shorthand") {
-          DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            guard let encoded = try? JSONEncoder().encode(context.url.absoluteString),
-              let argument = String(data: encoded, encoding: .utf8)
-            else {
-              return
-            }
-            ViewController.syWebView.evaluateJavaScript("openFileByURL(\(argument))")
-          }
+          ViewController.handleWorkspaceURL(context.url)
         }
       }
       return
@@ -95,14 +88,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       } else if isOIDCCallback(url) {
         ViewController.handleOIDCCallback(url)
       } else {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-          guard let encoded = try? JSONEncoder().encode(url.absoluteString),
-            let argument = String(data: encoded, encoding: .utf8)
-          else {
-            return
-          }
-          ViewController.syWebView.evaluateJavaScript("openFileByURL(\(argument))")
-        }
+        ViewController.handleWorkspaceURL(url)
       }
     }
   }

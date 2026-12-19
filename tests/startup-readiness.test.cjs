@@ -61,3 +61,32 @@ test("cold launch waits for a workspace before starting the kernel and startup d
     const begin = startup.slice(startup.indexOf("private func beginWorkspaceBoot"));
     assert.match(begin, /startupStartedAt = Date\(\)[\s\S]+?!Iosk\.MobileIsHttpServing\(\)[\s\S]+?initKernel\(\)[\s\S]+?loadBootPage\(url\)[\s\S]+?startBootProgressMonitor\(\)/);
 });
+
+test("links wait for the workspace editor on both cold launch and activation", () => {
+    const scene = readFileSync(join(__dirname, "../siyuan-ios/SceneDelegate.swift"), "utf8");
+    const routing = scene.slice(scene.indexOf("willConnectTo session:"), scene.indexOf("private func isOIDCCallback"));
+    assert.match(routing, /ViewController\.handleWorkspaceURL\(context\.url\)/);
+    assert.match(routing, /ViewController\.handleWorkspaceURL\(url\)/);
+    assert.doesNotMatch(routing, /asyncAfter|openFileByURL/);
+    const delivery = source.slice(source.indexOf("static func handleWorkspaceURL"), source.indexOf("static func handleOIDCCallback"));
+    assert.match(delivery, /pendingWorkspaceURLs\.append\(url\.absoluteString\)\s+flushWorkspaceURLs\(\)/);
+    assert.match(delivery, /!deliveringWorkspaceURL[\s\S]*controller\.mainPageReady[\s\S]*workspaceBridgePage\(url\), page != \.signIn/);
+    assert.match(monitor, /self\.mainPageReady = result\["ready"\][\s\S]*?ViewController\.flushWorkspaceURLs\(\)/);
+    assert.match(delivery, /if error == nil && result as\? Bool == true \{\s+pendingWorkspaceURLs\.removeFirst\(\)\s+flushWorkspaceURLs\(\)/);
+    const url = "siyuan://blocks/20261219160103-abcdefg?focus=1&x=%22";
+    const dispatch = delivery.match(/let script = """([\s\S]*?)"""/)[1].replace("\\(argument)", JSON.stringify(url));
+    const opened = [];
+    const window = {openFileByURL: link => opened.push(link)};
+    assert.equal(runInNewContext(dispatch, {window}), false);
+    window.siyuan = {isReady: false};
+    assert.equal(runInNewContext(dispatch, {window}), false);
+    assert.deepEqual(opened, []);
+    window.siyuan.isReady = true;
+    assert.equal(runInNewContext(dispatch, {window}), true);
+    assert.deepEqual(opened, [url]);
+});
+
+test("the picker uses the complete workspace name and the kernel's recent marker", () => {
+    assert.match(source, /decode\(\[WorkspaceChoice\]\.self/);
+    assert.match(source, /ForEach\(choices, id: \\\.name\)[\s\S]*choose\(choice\.name\)[\s\S]*if choice\.recent/);
+});

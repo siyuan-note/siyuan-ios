@@ -75,6 +75,14 @@ struct WKFrameInfo {
 }
 final class WKWebView {
   var url: URL?
+  var navigationDelegate: AnyObject?
+  var scripts: [String] = []
+  var callbacks: [(Any?, Error?) -> Void] = []
+
+  func evaluateJavaScript(_ script: String, completionHandler: @escaping (Any?, Error?) -> Void) {
+    scripts.append(script)
+    callbacks.append(completionHandler)
+  }
 }
 struct WKScriptMessage {
   let webView: WKWebView?
@@ -82,6 +90,12 @@ struct WKScriptMessage {
 }
 final class ViewController {
   static let syWebView = WKWebView()
+  var mainPageReady = false
+  private static var pendingWorkspaceURLs: [String] = []
+  private static var deliveringWorkspaceURL = false
+  static func notifyReady() { flushWorkspaceURLs() }
+  ${extract("static func", "handleWorkspaceURL")}
+  ${extract("private static func", "flushWorkspaceURLs")}
   ${extract("private func", "workspaceBridgePage")}
   ${extract("private func", "authorizedWorkspaceBridgePage")}
   ${extract("private func", "isLocalKernelURL")}
@@ -151,6 +165,29 @@ workspace.url = URL(string: base + "/appearance/boot/index.html")
 precondition(!controller.allows("startKernelFast", message(base + "/appearance/boot/index.html")))
 workspace.url = nil
 precondition(!controller.allows("setClipboard", message(mobile)))
+
+// 选择工作空间及认证期间不消费链接。前端就绪后逐个投递，编辑器重载后重试未接收的链接。
+ViewController.handleWorkspaceURL(URL(string: "siyuan://blocks/20261219160103-abcdefg")!)
+workspace.navigationDelegate = controller
+workspace.url = URL(string: mobile)
+ViewController.notifyReady()
+precondition(workspace.scripts.isEmpty)
+workspace.url = URL(string: signIn)
+controller.mainPageReady = true
+ViewController.handleWorkspaceURL(URL(string: "siyuan://blocks/20261219160104-hijklmn")!)
+precondition(workspace.scripts.isEmpty)
+workspace.url = URL(string: mobile)
+ViewController.notifyReady()
+ViewController.notifyReady()
+precondition(workspace.scripts.count == 1 && workspace.scripts[0].contains("abcdefg"))
+workspace.callbacks.removeFirst()(false, nil)
+ViewController.notifyReady()
+precondition(workspace.scripts.count == 2 && workspace.scripts[1].contains("abcdefg"))
+workspace.callbacks.removeFirst()(true, nil)
+precondition(workspace.scripts.count == 3 && workspace.scripts[2].contains("hijklmn"))
+workspace.callbacks.removeFirst()(true, nil)
+ViewController.notifyReady()
+precondition(workspace.callbacks.isEmpty && workspace.scripts.count == 3)
 `;
     const root = realpathSync(tmpdir());
     const prefix = "siyuan-ios-workspace-bridge-";

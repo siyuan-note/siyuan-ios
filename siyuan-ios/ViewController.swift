@@ -110,6 +110,8 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
     return frame
   }
   private var oidcAuthSession: ASWebAuthenticationSession?
+  private static var pendingWorkspaceURLs: [String] = []
+  private static var deliveringWorkspaceURL = false
   private static var pendingOIDCCallback: String?
   private static var oidcCallbackDelivering = false
   private var bootProgressTask: URLSessionDataTask?
@@ -275,8 +277,8 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
     if !Iosk.MobileIsHttpServing() {
       let json: String? = Iosk.MobileWorkspaceChoices("ios", base)
       if let data = json?.data(using: .utf8),
-        let names = try? JSONDecoder().decode([String].self, from: data), !names.isEmpty {
-        let picker = UIHostingController(rootView: WorkspacePicker(names: names) { [weak self] name in
+        let choices = try? JSONDecoder().decode([WorkspaceChoice].self, from: data), !choices.isEmpty {
+        let picker = UIHostingController(rootView: WorkspacePicker(choices: choices) { [weak self] name in
           guard let self = self, self.workspacePicker != nil else { return }
           if Iosk.MobileChooseWorkspace("ios", base, name) {
             self.removeWorkspacePicker()
@@ -1233,6 +1235,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
           self.mainPageReady = result["ready"] as? Bool == true
           self.removeBootWebView()
           self.cancelMainPageWatchdog()
+          ViewController.flushWorkspaceURLs()
           return
         }
         if let stage = result["stage"] as? String, !stage.isEmpty, stage != self.mainPageStartupStage {
@@ -1806,6 +1809,36 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
     return view.window ?? ASPresentationAnchor()
   }
 
+  static func handleWorkspaceURL(_ url: URL) {
+    pendingWorkspaceURLs.append(url.absoluteString)
+    flushWorkspaceURLs()
+  }
+
+  // 认证页也会上报就绪，只有编辑器可以接收链接。逐条投递，页面重载时保留尚未接收的链接。
+  private static func flushWorkspaceURLs() {
+    guard !deliveringWorkspaceURL, let next = pendingWorkspaceURLs.first,
+      let controller = syWebView.navigationDelegate as? ViewController, controller.mainPageReady,
+      let url = syWebView.url, let page = controller.workspaceBridgePage(url), page != .signIn,
+      let encoded = try? JSONEncoder().encode(next),
+      let argument = String(data: encoded, encoding: .utf8)
+    else { return }
+    deliveringWorkspaceURL = true
+    let script = """
+      (() => {
+        if (!window.siyuan?.isReady || typeof window.openFileByURL !== 'function') return false;
+        window.openFileByURL(\(argument));
+        return true;
+      })()
+      """
+    syWebView.evaluateJavaScript(script) { result, error in
+      deliveringWorkspaceURL = false
+      if error == nil && result as? Bool == true {
+        pendingWorkspaceURLs.removeFirst()
+        flushWorkspaceURLs()
+      }
+    }
+  }
+
   static func handleOIDCCallback(_ url: URL) {
     guard Thread.isMainThread else {
       DispatchQueue.main.async {
@@ -2372,8 +2405,13 @@ extension WKWebView {
   }
 }
 
+private struct WorkspaceChoice: Decodable {
+  let name: String
+  let recent: Bool
+}
+
 private struct WorkspacePicker: View {
-  let names: [String]
+  let choices: [WorkspaceChoice]
   let choose: (String) -> Void
 
   var body: some View {
@@ -2384,19 +2422,19 @@ private struct WorkspacePicker: View {
           .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
           .accessibilityLabel(Text("workspaceChoice"))
         VStack(spacing: 0) {
-          ForEach(names, id: \.self) { name in
-            if name != names.first {
+          ForEach(choices, id: \.name) { choice in
+            if choice.name != choices.first?.name {
               Divider().padding(.leading, 56)
             }
             Button {
-              choose(name)
+              choose(choice.name)
             } label: {
               HStack(spacing: 12) {
                 Image(systemName: "folder").frame(width: 24).foregroundColor(.blue)
                   .accessibilityHidden(true)
-                Text(verbatim: name).foregroundColor(.primary).multilineTextAlignment(.leading)
+                Text(verbatim: choice.name).foregroundColor(.primary).multilineTextAlignment(.leading)
                   .frame(maxWidth: .infinity, alignment: .leading)
-                if name == names.first {
+                if choice.recent {
                   Text("workspaceRecent").font(.caption.weight(.medium)).foregroundColor(.blue)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(Color.blue.opacity(0.12), in: Capsule())
