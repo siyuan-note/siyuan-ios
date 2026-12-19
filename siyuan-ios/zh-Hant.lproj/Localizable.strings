@@ -15,3 +15,6 @@
 "startupCopy" = "複製錯誤資訊";
 "startupCopied" = "已複製";
 "startupTimeout" = "啟動逾時";
+"workspaceChoice" = "選擇工作空間";
+"workspaceRecent" = "上次使用";
+"workspaceChoiceError" = "無法開啟此工作空間";

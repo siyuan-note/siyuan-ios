@@ -16,3 +16,6 @@
 "startupCopy" = "エラーの詳細をコピー";
 "startupCopied" = "コピーしました";
 "startupTimeout" = "起動がタイムアウトしました";
+"workspaceChoice" = "ワークスペースを選択";
+"workspaceRecent" = "前回使用";
+"workspaceChoiceError" = "ワークスペースを開けません";

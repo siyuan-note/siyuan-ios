@@ -24,6 +24,7 @@ import PDFKit
 import Photos
 import PhotosUI
 import StoreKit
+import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
@@ -172,7 +173,6 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
     applyStatusBarAppearance(color: startupColor, isDark: true)
 
     monitorAIStorefront()
-    initKernel()
 
     ViewController.syWebView.customUserAgent =
       "SiYuan/" + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
@@ -265,6 +265,61 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
     ViewController.syWebView.isHidden = true
     // 网页置于容器底层，保留系统窗口控件的显示层级。
     view.insertSubview(ViewController.syWebView, at: 0)
+    prepareWorkspace(url)
+  }
+
+  private var workspacePicker: UIHostingController<WorkspacePicker>?
+
+  private func prepareWorkspace(_ url: URL) {
+    let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+    if !Iosk.MobileIsHttpServing() {
+      let json: String? = Iosk.MobileWorkspaceChoices("ios", base)
+      if let data = json?.data(using: .utf8),
+        let names = try? JSONDecoder().decode([String].self, from: data), !names.isEmpty {
+        let picker = UIHostingController(rootView: WorkspacePicker(names: names) { [weak self] name in
+          guard let self = self, self.workspacePicker != nil else { return }
+          if Iosk.MobileChooseWorkspace("ios", base, name) {
+            self.removeWorkspacePicker()
+            self.beginWorkspaceBoot(url)
+          } else {
+            let alert = UIAlertController(
+              title: NSLocalizedString("workspaceChoiceError", comment: "工作空间选择失败"),
+              message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: NSLocalizedString("startupReload", comment: "重新加载"),
+              style: .default) { [weak self] _ in
+              self?.removeWorkspacePicker()
+              self?.prepareWorkspace(url)
+            })
+            self.present(alert, animated: true)
+          }
+        })
+        workspacePicker = picker
+        addChild(picker)
+        picker.view.frame = view.bounds
+        picker.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(picker.view)
+        picker.didMove(toParent: self)
+        setNeedsStatusBarAppearanceUpdate()
+        return
+      }
+    }
+    beginWorkspaceBoot(url)
+  }
+
+  private func removeWorkspacePicker() {
+    workspacePicker?.willMove(toParent: nil)
+    workspacePicker?.view.removeFromSuperview()
+    workspacePicker?.removeFromParent()
+    workspacePicker = nil
+    setNeedsStatusBarAppearanceUpdate()
+  }
+
+  private func beginWorkspaceBoot(_ url: URL) {
+    // 等待用户选择的时间不计入启动超时，恢复前台时也不重启内核。
+    startupStartedAt = Date()
+    if !Iosk.MobileIsHttpServing() {
+      initKernel()
+    }
     loadBootPage(url)
     startBootProgressMonitor()
     #if DEBUG
@@ -372,6 +427,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
   }
 
   override var preferredStatusBarStyle: UIStatusBarStyle {
+    if workspacePicker != nil { return .default }
     return isDarkStyle ? .lightContent : .darkContent
   }
 
@@ -1300,6 +1356,7 @@ class ViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelega
   }
 
   private func scheduleWebViewRecovery(error: Error? = nil, recoverLoadedPage: Bool = false) {
+    guard workspacePicker == nil else { return }
     if let error = error {
       let nsError = error as NSError
       if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
@@ -2312,5 +2369,54 @@ extension WKWebView {
       noInputAccessoryClass.self, #selector(getter: InputAccessoryHackHelper.inputAccessoryView),
       method_getImplementation(originalMethod), method_getTypeEncoding(originalMethod))
     object_setClass(target, noInputAccessoryClass)
+  }
+}
+
+private struct WorkspacePicker: View {
+  let names: [String]
+  let choose: (String) -> Void
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 32) {
+        Image("WorkspaceLogo")
+          .resizable().scaledToFit().frame(width: 72, height: 72)
+          .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+          .accessibilityLabel(Text("workspaceChoice"))
+        VStack(spacing: 0) {
+          ForEach(names, id: \.self) { name in
+            if name != names.first {
+              Divider().padding(.leading, 56)
+            }
+            Button {
+              choose(name)
+            } label: {
+              HStack(spacing: 12) {
+                Image(systemName: "folder").frame(width: 24).foregroundColor(.blue)
+                  .accessibilityHidden(true)
+                Text(verbatim: name).foregroundColor(.primary).multilineTextAlignment(.leading)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                if name == names.first {
+                  Text("workspaceRecent").font(.caption.weight(.medium)).foregroundColor(.blue)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.blue.opacity(0.12), in: Capsule())
+                }
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                  .foregroundColor(.secondary).accessibilityHidden(true)
+              }
+              .padding(.horizontal, 16).padding(.vertical, 14)
+              .frame(minHeight: 68).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+          }
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      }
+      .frame(maxWidth: 520)
+      .padding(.horizontal, 18).padding(.top, 64).padding(.bottom, 32)
+      .frame(maxWidth: .infinity)
+    }
+    .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
   }
 }

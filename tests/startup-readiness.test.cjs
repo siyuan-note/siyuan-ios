@@ -52,3 +52,12 @@ test("recovery waits for the asynchronous listener or a deadline before acceptin
     assert.match(wait, /if reachable \|\| ProcessInfo\.processInfo\.systemUptime >= deadline \{\s+kernelRecoveryInProgress = false\s+return\s+\}/);
     assert.match(wait, /DispatchQueue\.main\.asyncAfter[\s\S]*waitForKernelRecovery\(until: deadline\)/);
 });
+
+test("cold launch waits for a workspace before starting the kernel and startup deadline", () => {
+    const startup = source.slice(source.indexOf("override func viewDidLoad"), source.indexOf("override func viewDidLayoutSubviews"));
+    assert.ok(startup.includes("prepareWorkspace(url)"));
+    assert.ok(startup.indexOf("MobileWorkspaceChoices") < startup.indexOf("initKernel()"));
+    assert.match(startup, /if Iosk\.MobileChooseWorkspace[\s\S]+?self\.beginWorkspaceBoot\(url\)/);
+    const begin = startup.slice(startup.indexOf("private func beginWorkspaceBoot"));
+    assert.match(begin, /startupStartedAt = Date\(\)[\s\S]+?!Iosk\.MobileIsHttpServing\(\)[\s\S]+?initKernel\(\)[\s\S]+?loadBootPage\(url\)[\s\S]+?startBootProgressMonitor\(\)/);
+});
